@@ -18,9 +18,16 @@ final class RiskGuard {
 
     private static final String[] NAMES = {TRANSFER};
     private static final Pattern[] RULES = {
-        p("송금|이체|출금|계좌\\s*보내기|돈\\s*보내기|remittance|wire\\s*transfer|bank\\s*transfer|money\\s*transfer|send\\s*money|withdraw(al)?"),
+        p("송금|이체|출금|\\btransfer\\s*(money|funds)\\b|\\bfunds?\\s*transfer\\b|\\bremit\\b|계좌\\s*보내기|돈\\s*보내기|remittance|wire\\s*transfer|bank\\s*transfer|money\\s*transfer|send\\s*money|withdraw(al)?"),
     };
-    private static final Pattern FORMAT = Pattern.compile("\\p{Cf}");
+    // Signals that are only safe to read in a resource id, after it is split into words.
+    private static final Pattern ID_RULE = p("\\b(remit|songgeum|send money|money send|withdraw(al)?)\\b"
+            + "|\\btransfer\\b.*\\b(money|bank|account|amount|funds?)\\b"
+            + "|\\b(money|bank|account|amount|funds?)\\b.*\\btransfer\\b");
+    private static final Pattern CAMEL = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])");
+    // Format characters, variation selectors and other invisible fillers.
+    private static final Pattern FORMAT = Pattern.compile(
+            "[\\p{Cf}\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u3164\\ufe00-\\ufe0f\\uffa0]");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final String LOOK_FROM = "аеорсхіуѕјοαρνικτ";
     private static final String LOOK_TO = "aeopcxiysjoapvikt";
@@ -30,8 +37,9 @@ final class RiskGuard {
     }
 
     private static String normalize(String s) {
-        String t = Normalizer.normalize(s, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
-        t = FORMAT.matcher(t).replaceAll("").replace('_', ' ');
+        // Stripped before NFKC, so that split Hangul jamo compose, and after it (U+3164 and friends).
+        String t = Normalizer.normalize(FORMAT.matcher(s).replaceAll(""), Normalizer.Form.NFKC);
+        t = FORMAT.matcher(t).replaceAll("").toLowerCase(Locale.ROOT).replace('_', ' ');
         StringBuilder b = new StringBuilder(t.length());
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
@@ -53,6 +61,15 @@ final class RiskGuard {
             }
         }
         return null;
+    }
+
+    /** {@link #classify} for a view's resource id, with the signals an id alone carries. */
+    static String classifyResId(String id) {
+        if (id == null || id.isEmpty()) return null;
+        if (classify(id) != null) return TRANSFER;
+        String name = id.substring(id.indexOf('/') + 1);
+        String words = normalize(CAMEL.matcher(name).replaceAll(" "));
+        return ID_RULE.matcher(words).find() ? TRANSFER : null;
     }
 
     /** True when the package name itself classifies as a money transfer. */
