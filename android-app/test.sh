@@ -36,6 +36,7 @@ javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/LocalLink.java" \
   "$PKG/MainUi.java" \
   "$PKG/OperationLog.java" \
+  "$PKG/RiskGuard.java" \
   "$PKG/SafeUrls.java" \
   "$PKG/SetupExtras.java" \
   "$PKG/StatusIssues.java" \
