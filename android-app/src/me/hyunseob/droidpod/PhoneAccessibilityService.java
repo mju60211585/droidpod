@@ -1288,17 +1288,117 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static final long TAP_MS = 80;
     private static final long LONG_PRESS_MS = 700;
 
-    private Gesture tap(int x, int y, boolean longPress) {
+    // tap() and swipe() are the only ways to a physical gesture, so the Risky
+    // Action Guard sits here, on what is under the finger at this moment.
+
+    private Gesture tap(int x, int y, boolean longPress) throws BridgeException {
         Path p = new Path();
         p.moveTo(x, y);
-        return runGesture(p, longPress ? LONG_PRESS_MS : TAP_MS);
+        TouchWindow w = touchWindow(x, y);
+        String risk = RiskGuard.protectedPackage(w.pkg)
+                ? "protected_package" : TouchRisk.at(w.root, x, y, screenArea());
+        return sendUnlessRisky(risk, p, longPress ? LONG_PRESS_MS : TAP_MS);
     }
 
-    private Gesture swipe(int x1, int y1, int x2, int y2, long durationMs) {
+    private Gesture swipe(int x1, int y1, int x2, int y2, long durationMs) throws BridgeException {
         Path p = new Path();
         p.moveTo(x1, y1);
         p.lineTo(x2, y2);
-        return runGesture(p, durationMs);
+        TouchWindow from = touchWindow(x1, y1);
+        TouchWindow to = touchWindow(x2, y2);
+        String risk = RiskGuard.protectedPackage(from.pkg) || RiskGuard.protectedPackage(to.pkg)
+                ? "protected_package" : TouchRisk.swipe(from.root, to.root, x1, y1, x2, y2, screenArea());
+        return sendUnlessRisky(risk, p, durationMs);
+    }
+
+    private Gesture sendUnlessRisky(String risk, Path p, long durationMs) throws BridgeException {
+        Gesture g = TouchRisk.unlessRisky(risk, () -> runGesture(p, durationMs));
+        if (g == null) throw BridgeException.risky(risk, "The control under this gesture");
+        return g;
+    }
+
+    private long screenArea() {
+        int[] size = screenSize();
+        return (long) size[0] * size[1];
+    }
+
+    private static final class TouchWindow {
+        String pkg;
+        TouchRisk.Node root;
+    }
+
+    /** The topmost window at the point, which is the one the touch goes to. */
+    private TouchWindow touchWindow(int x, int y) {
+        TouchWindow out = new TouchWindow();
+        AccessibilityNodeInfo root = null;
+        boolean found = false;
+        for (AccessibilityWindowInfo w : windowsSafe()) { // topmost first
+            if (windowContains(w, x, y)) {
+                root = w.getRoot();
+                found = true;
+                break;
+            }
+        }
+        if (!found) root = getActiveRoot();
+        if (root != null) {
+            out.pkg = str(root.getPackageName());
+            out.root = new TouchNode(root);
+        }
+        return out;
+    }
+
+    private static final class TouchNode implements TouchRisk.Node {
+        private final AccessibilityNodeInfo n;
+        private final Rect b = new Rect();
+        private List<TouchRisk.Node> kids;
+
+        TouchNode(AccessibilityNodeInfo n) {
+            this.n = n;
+            n.getBoundsInScreen(b);
+        }
+
+        @Override
+        public boolean contains(int x, int y) {
+            return b.contains(x, y);
+        }
+
+        @Override
+        public long area() {
+            return (long) b.width() * b.height();
+        }
+
+        @Override
+        public boolean actionable() {
+            return n.isClickable() || n.isLongClickable();
+        }
+
+        @Override
+        public int scrollAxis() {
+            if (!n.isScrollable()) return 0;
+            return Boolean.FALSE.equals(scrollsVertically(n)) ? TouchRisk.HORIZONTAL : TouchRisk.VERTICAL;
+        }
+
+        @Override
+        public String resId() {
+            return n.getViewIdResourceName();
+        }
+
+        @Override
+        public String[] labels() {
+            return new String[] {str(n.getText()), str(n.getContentDescription()), str(n.getHintText())};
+        }
+
+        @Override
+        public List<TouchRisk.Node> children() {
+            if (kids == null) {
+                kids = new ArrayList<>(n.getChildCount());
+                for (int i = 0; i < n.getChildCount(); i++) {
+                    AccessibilityNodeInfo c = n.getChild(i);
+                    if (c != null && c.isVisibleToUser() && !isProtectedNode(c)) kids.add(new TouchNode(c));
+                }
+            }
+            return kids;
+        }
     }
 
     // ---------------------------------------------------------------- screenshot
@@ -1414,40 +1514,22 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static String riskOfNode(AccessibilityNodeInfo n, boolean withDescendants) {
         if (n == null) return null;
         final List<String> texts = new ArrayList<>();
+        final String[] idRisk = {null};
         Visitor v = c -> {
             texts.add(str(c.getText()));
             texts.add(str(c.getContentDescription()));
-            texts.add(c.getViewIdResourceName());
+            if (idRisk[0] == null) idRisk[0] = RiskGuard.classifyResId(c.getViewIdResourceName());
             texts.add(str(c.getHintText()));
             return true;
         };
         if (withDescendants) walk(n, v);
         else v.visit(n);
-        return RiskGuard.classify(texts.toArray(new String[0]));
+        return idRisk[0] != null ? idRisk[0] : RiskGuard.classify(texts.toArray(new String[0]));
     }
 
     private static void rejectRiskyNode(AccessibilityNodeInfo n) throws BridgeException {
         String c = riskOfNode(n, true);
         if (c != null) throw BridgeException.risky(c, "This control");
-    }
-
-    /** The smallest visible node whose bounds contain the point, or null. */
-    private AccessibilityNodeInfo nodeAtPoint(int x, int y) {
-        final AccessibilityNodeInfo[] best = {null};
-        final long[] bestArea = {Long.MAX_VALUE};
-        final Rect r = new Rect();
-        walk(getActiveRoot(), n -> {
-            n.getBoundsInScreen(r);
-            if (r.contains(x, y)) {
-                long area = (long) r.width() * r.height();
-                if (area <= bestArea[0]) {
-                    bestArea[0] = area;
-                    best[0] = n;
-                }
-            }
-            return true;
-        });
-        return best[0];
     }
 
     public JSONObject click(JSONObject p) throws Exception {
@@ -1483,10 +1565,6 @@ public class PhoneAccessibilityService extends AccessibilityService {
                 throw BridgeException.notSent("out_of_bounds",
                         "(" + tx + "," + ty + ") is outside the " + size[0] + "x" + size[1] + " screen.");
             }
-            // The foreground package is not protected (checked above); the
-            // control under the point must not be risky either. With no node
-            // to read, a plain package gets the benefit of the doubt.
-            rejectRiskyNode(nodeAtPoint(tx, ty));
             aimCursor(tx, ty);
             rejectIfCovered(tx, ty, -1, true);
             cursorPress(tx, ty, longClick ? LONG_PRESS_MS : TAP_MS);
@@ -1624,6 +1702,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         int action;
         boolean noEnter;
         InputMethod.AccessibilityInputConnection connection;
+        String editorPackage;
     }
 
     /** Reads the editor's IME options through the accessibility input method (API 33+). */
@@ -1642,6 +1721,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
                         s.action = ei.imeOptions & EditorInfo.IME_MASK_ACTION;
                         s.noEnter = (ei.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0;
                         s.connection = im.getCurrentInputConnection();
+                        s.editorPackage = ei.packageName;
                         return s;
                     }
                 }
@@ -1686,13 +1766,24 @@ public class PhoneAccessibilityService extends AccessibilityService {
         return false;
     }
 
+    private boolean imeOnField(ImeState ime, AccessibilityNodeInfo target) {
+        CharSequence pkg = target.getPackageName();
+        return ime.connection != null && InputRisk.imeMatches(ime.editorPackage,
+                pkg == null ? null : pkg.toString(), target.equals(focusedInput()));
+    }
+
     /** Fallback for fields that reject ACTION_SET_TEXT: write through the input connection. */
     private boolean commitViaIme(AccessibilityNodeInfo target, String text, boolean append) {
         ImeState ime = imeState(target, 400);
-        if (!ime.known || ime.connection == null) return false;
+        if (!ime.known || !imeOnField(ime, target)) return false;
         try {
             SurroundingText st = ime.connection.getSurroundingText(100000, 100000, 0);
             int len = st == null || st.getText() == null ? 0 : st.getOffset() + st.getText().length();
+            // What is in the editor itself, in case it differs from what the node showed.
+            if (append && st != null && st.getText() != null
+                    && RiskGuard.classify(st.getText() + text) != null) {
+                return false;
+            }
             if (append) ime.connection.setSelection(len, len);
             else ime.connection.setSelection(0, len);
             ime.connection.commitText(text, 1, null);
@@ -1760,8 +1851,14 @@ public class PhoneAccessibilityService extends AccessibilityService {
                         .put("screen", screen);
             }
         }
+        boolean password = isPasswordNode(target);
+        String valueBefore = password ? "" : realText(target);
+        if (text != null && append && password) {
+            throw BridgeException.notSent("append_unsupported",
+                    "append is not available on password fields, whose content cannot be read.");
+        }
         String fieldRisk = riskOfNode(target, false);
-        if (fieldRisk == null && text != null) fieldRisk = RiskGuard.classify(text);
+        if (fieldRisk == null) fieldRisk = InputRisk.textRisk(text, InputRisk.finalValue(valueBefore, text, append));
         if (fieldRisk != null) throw BridgeException.risky(fieldRisk, "This field");
         if (!target.isEnabled()) {
             throw BridgeException.notSent("node_disabled", "The field is disabled.").withScreen();
@@ -1772,8 +1869,6 @@ public class PhoneAccessibilityService extends AccessibilityService {
 
         Snapshot before = snapshot();
         boolean imeBefore = imeBounds(windowsSafe()) != null;
-        boolean password = isPasswordNode(target);
-        String valueBefore = password ? "" : realText(target);
         JSONObject out = new JSONObject();
         long at = now();
 
@@ -1787,11 +1882,11 @@ public class PhoneAccessibilityService extends AccessibilityService {
 
         boolean matches = true;
         if (text != null) {
-            if (append && password) {
-                throw BridgeException.notSent("append_unsupported",
-                        "append is not available on password fields, whose content cannot be read.");
-            }
-            String finalText = append ? valueBefore + text : text;
+            // Focusing can change what the field holds; append to, and judge, what is there now.
+            if (append && target.refresh()) valueBefore = realText(target);
+            String finalText = InputRisk.finalValue(valueBefore, text, append);
+            String finalRisk = InputRisk.textRisk(text, finalText);
+            if (finalRisk != null) throw BridgeException.risky(finalRisk, "This field");
             Bundle args = new Bundle();
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, finalText);
             at = now();
@@ -1868,6 +1963,22 @@ public class PhoneAccessibilityService extends AccessibilityService {
                 else if (ime.known && ime.connection != null) method = "editor_action";
                 else reason = "no_ime_action";
             }
+            String blocked = null;
+            if (method != null) {
+                boolean alive = target.refresh();
+                boolean same = true;
+                if ("editor_action".equals(method)) {
+                    ime = imeState(target, 0);
+                    same = imeOnField(ime, target);
+                }
+                blocked = InputRisk.submitBlock(alive, same, riskOfNode(target, false),
+                        password ? null : realText(target));
+                if (blocked == null && RiskGuard.protectedPackage(foregroundPackage())) blocked = "protected_package";
+                if (blocked != null) {
+                    method = null;
+                    reason = blocked;
+                }
+            }
             if (ime != null && ime.known) {
                 out.put("ime_action", imeActionName(ime.action));
                 if (ime.noEnter) out.put("ime_no_enter_action", true);
@@ -1877,6 +1988,13 @@ public class PhoneAccessibilityService extends AccessibilityService {
                 out.put("submit_sent", false);
                 out.put("submit_reason", reason);
                 if (text == null) {
+                    if (RiskGuard.TRANSFER.equals(blocked) || "protected_package".equals(blocked)) {
+                        throw BridgeException.risky(blocked, "This field");
+                    }
+                    if (blocked != null) {
+                        throw BridgeException.notSent(blocked, "The field changed before it could be submitted.")
+                                .withScreen();
+                    }
                     throw BridgeException.notSent("no_ime_action",
                             "This field has no IME submit action.").withScreen();
                 }

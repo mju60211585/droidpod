@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -522,13 +523,19 @@ final class RpcDispatcher {
                 throw BridgeException.blockedApp(handler.activityInfo.packageName);
             }
         }
-        // Risky Action Guard: the chooser ("android") stands for "no default app yet", not for a target.
-        ResolveInfo riskHandler = ctx.getPackageManager().resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY);
-        if (riskHandler != null && riskHandler.activityInfo != null
-                && !"android".equals(riskHandler.activityInfo.packageName)
-                && RiskGuard.protectedPackage(riskHandler.activityInfo.packageName)) {
-            throw BridgeException.risky("protected_package", riskHandler.activityInfo.packageName);
+        // Risky Action Guard: judge the handler and bind the link to it, so no other app can take it.
+        PackageManager pm = ctx.getPackageManager();
+        ResolveInfo resolved = pm.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY);
+        String resolvedPkg = resolved != null && resolved.activityInfo != null
+                ? resolved.activityInfo.packageName : null;
+        List<String> handlers = new ArrayList<>();
+        for (ResolveInfo r : pm.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY)) {
+            if (r.activityInfo != null) handlers.add(r.activityInfo.packageName);
         }
+        String linkRisk = LinkRisk.risk(url, resolvedPkg, handlers);
+        if (linkRisk != null) throw BridgeException.risky(linkRisk, "This link");
+        String bound = LinkRisk.bind(url, resolvedPkg, handlers);
+        if (bound != null) view.setPackage(bound);
         requireUsableScreen();
 
         PhoneAccessibilityService ax = PhoneAccessibilityService.instance;

@@ -12,6 +12,9 @@ public final class Tests {
         RulesTest.run();
         RiskGuardTest.run();
         MainUiTest.run();
+        TouchRiskTest.run();
+        InputRiskTest.run();
+        LinkRiskTest.run();
         System.out.println(Check.checks + " checks, " + Check.failures + " failed");
         if (Check.failures > 0) System.exit(1);
     }

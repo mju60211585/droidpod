@@ -33,6 +33,8 @@ javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/Alerts.java" \
   "$PKG/BridgeState.java" \
   "$PKG/GuardText.java" \
+  "$PKG/InputRisk.java" \
+  "$PKG/LinkRisk.java" \
   "$PKG/LocalLink.java" \
   "$PKG/MainUi.java" \
   "$PKG/OperationLog.java" \
@@ -40,6 +42,7 @@ javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/SafeUrls.java" \
   "$PKG/SetupExtras.java" \
   "$PKG/StatusIssues.java" \
+  "$PKG/TouchRisk.java" \
   "$PKG/TsEvents.java" \
   $(find "$DIR/test" -name "*.java")
 java -ea -cp "$OUT" me.hyunseob.droidpod.Tests

@@ -472,6 +472,15 @@ public class NotificationBridgeService extends NotificationListenerService {
             throw BridgeException.notSent("not_replyable", "That notification no longer offers a reply action.");
         }
         replyTargets.put(sbnKey, target);
+        // The action that is about to be sent: who posted it and what it is called.
+        List<String> labels = new ArrayList<>();
+        for (RemoteInput ri : target.remoteInputs) {
+            if (ri.getLabel() != null) labels.add(ri.getLabel().toString());
+        }
+        String risk = LinkRisk.notification(target.packageName,
+                target.action.title == null ? null : target.action.title.toString(),
+                labels.toArray(new String[0]));
+        if (risk != null) throw BridgeException.risky(risk, "This notification action");
         if (!target.identity.equals(identity)) {
             throw BridgeException.notSent("notification_changed",
                             "That notification now belongs to a different conversation.")
