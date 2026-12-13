@@ -34,3 +34,8 @@ Robolectric 시험은 Maven이 없어 못 돌렸다. Funnel 기본값을 전제�
 - 다음 일 ②: 허브 MCP 관문(위 "남은 일" 3번). 허브 권한 변경이므로 리뷰어는 GA에게 다시 묻는다.
 - 페어링 토큰은 세션 scratchpad에만 있어 새 스레드는 다시 페어링해야 한다(10분 안 걸림, 6자리 코드는 에뮬레이터 화면, 승인은 GA 아이폰).
 - 에뮬레이터는 BIMO_USAGE_API36. 앱 force-stop 시 접근성이 꺼지니 `adb shell settings put secure enabled_accessibility_services me.hyunseob.droidpod/.PhoneAccessibilityService`.
+
+## 2026-12-14 리뷰 수정 + 허브 관문
+- 리뷰 지적 수정 끝(b17c58e, 8045c70, cf0428d). test.sh 0 실패, 에뮬레이터 설치 확인. 재리뷰 없음.
+- 허브 MCP 관문: bimo 저장소 `feat/phone-mcp-gateway`(안 합침). docs/phone-gateway/HANDOFF.md 참고. GA가 리뷰어를 정해야 리뷰·합침.
+- 남은 일: 허브 페어링(hub/scripts/droidpod-pair.ts, GA 승인 필요) 후 도구 실측, Muse의 bimo.phone.* 경유, Gemini 연결, S20+ 24시간 시험.
