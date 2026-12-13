@@ -27,3 +27,10 @@ Robolectric 시험은 Maven이 없어 못 돌렸다. Funnel 기본값을 전제�
 3. 허브 MCP 관문: 허브만 DroidPod에 붙는다. 읽기는 통과시키고, click·type·scroll·reply는 phone-control.hash 잠금·허락·기록(~/.bimo-hub/phone-control.log)을 거친다. bimo.phone.*(app/lib/phone/phone_agent.dart)도 관문으로 보낸다. scrcpy 실시간 화면은 유지한다.
 4. S20+ 24시간 시험(삼성 배터리 관리, 접근성 풀림 여부).
 5. 앱 합치기(DroidPod를 비모 앱에 넣을지)는 S20+ 시험이 끝난 뒤에 정한다. 이유는 대화 기록 참고.
+
+## 2026-12-14 새벽 진행 (여기서부터 이어받기)
+- 완료: Tailscale 로그인, MCP 페어링, 도구 13개 실측, Codex 리뷰. 기록은 bimo 브랜치 `docs/phone-control-review`(worktree bimo-wt/phone-control-review)의 docs/phone-control/{MEASURE,REVIEW}.md.
+- 리뷰 결론: 병합 보류. 다음 일 ①: TDD로 고치기 — 좌표 클릭·스와이프·node_id 제스처의 실제 대상 검사, append 결합 값·IME 대상 검사, dp.mjs 토큰 취급. 알림/딥링크·다국어는 범위를 GA와 정할 만함. 고친 뒤 ./test.sh 통과로 끝(재리뷰 없음).
+- 다음 일 ②: 허브 MCP 관문(위 "남은 일" 3번). 허브 권한 변경이므로 리뷰어는 GA에게 다시 묻는다.
+- 페어링 토큰은 세션 scratchpad에만 있어 새 스레드는 다시 페어링해야 한다(10분 안 걸림, 6자리 코드는 에뮬레이터 화면, 승인은 GA 아이폰).
+- 에뮬레이터는 BIMO_USAGE_API36. 앱 force-stop 시 접근성이 꺼지니 `adb shell settings put secure enabled_accessibility_services me.hyunseob.droidpod/.PhoneAccessibilityService`.
