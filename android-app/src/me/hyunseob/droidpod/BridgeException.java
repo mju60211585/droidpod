@@ -61,7 +61,7 @@ public class BridgeException extends Exception {
 
     /**
      * The refusal of the Risky Action Guard (RiskGuard). Not switchable over MCP.
-     * @param category RiskGuard category, or "protected_package" / "password_field" / "digits"
+     * @param category RiskGuard category ("transfer"), or "protected_package"
      */
     public static BridgeException risky(String category, String what) {
         return guarded("risky_action", what + " looks risky (" + category + ").")

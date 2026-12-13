@@ -6,66 +6,29 @@ final class RiskGuardTest {
     }
 
     static void run() {
-        cat("secret", "Password");
-        cat("secret", "비밀번호 입력");
-        cat("secret", "Enter your PIN");
-        cat("secret", "verification_code");
-        cat("secret", "CVV");
-        cat("payment", "결제하기");
-        cat("payment", "결 제");
-        cat("payment", "결​제");
-        cat("payment", "Checkout");
-        cat("payment", "Buy now");
-        cat("delete", "삭제");
-        cat("delete", "dеlete");          // Cyrillic e
-        cat("delete", "Uninstall");
-        cat("transfer", "송금");
-        cat("transfer", "Send");
-        cat("install", "Install");
-        cat("install", "업데이트");
-        cat("permission", "허용");
-        cat("permission", "Allow");
-        cat("paid_number", "통화");
-        cat("paid_number", "0601234");
-        cat("paid_number", "001-234");
-        cat("paid_number", "dial");
+        String[] refused = {"송금", "이체하기", "계좌 보내기", "Send money", "송 금", "송\u200b금", "withdr\u0430w",
+            "Wire transfer", "출금", "돈 보내기", "Bank Transfer", "withdrawal", "remittance", "send_money"};
+        for (String s : refused) cat("transfer", s);
 
-        // Harmless text.
-        cat(null, "Search");
-        cat(null, "7");
-        cat(null, "7 8 9 + 4 5 6");
-        cat(null, "1234567 = ");
-        cat(null, "");
-        cat(null, (String) null);
-        cat(null, "Calculator");
+        String[] passing = {"보내기", "Send", "전송", "삭제", "결제", "설치", "Settings", "Password", "비밀번호",
+            "Install", "Delete", "Allow", "허용", "Checkout", "통화", "dial", "Search", "7", "1234567 = ",
+            "Calculator", "", null};
+        for (String s : passing) cat(null, s);
         Check.eq(null, RiskGuard.classify((String[]) null), "classify(null array)");
         Check.eq(null, RiskGuard.classify("Search", null, "OK"), "classify(mixed harmless)");
-        Check.eq("payment", RiskGuard.classify("Search", null, "Pay"), "classify(finds in later arg)");
-        // Order: secret before payment.
-        Check.eq("secret", RiskGuard.classify("password payment"), "rule order");
+        Check.eq("transfer", RiskGuard.classify("Search", null, "송금"), "classify(finds in later arg)");
 
-        Check.that(RiskGuard.protectedPackage("android"), "android");
-        Check.that(RiskGuard.protectedPackage("com.android.systemui"), "systemui");
-        Check.that(RiskGuard.protectedPackage("com.android.systemui.shade"), "systemui.x");
-        Check.that(RiskGuard.protectedPackage("com.google.android.permissioncontroller"), "permctl");
-        Check.that(RiskGuard.protectedPackage("com.google.android.packageinstaller"), "pkginstaller");
-        Check.that(RiskGuard.protectedPackage("com.android.settings"), "settings");
-        Check.that(RiskGuard.protectedPackage("com.android.vending"), "play");
-        Check.that(RiskGuard.protectedPackage("com.sec.android.app.samsungapps"), "galaxy store");
-        Check.that(RiskGuard.protectedPackage("com.example.payment"), "pkg classified payment");
-        Check.that(!RiskGuard.protectedPackage("com.android.calculator2"), "calculator ok");
-        Check.that(!RiskGuard.protectedPackage("com.android.settings.intelligence"), "settings.intelligence is not ==settings");
-        Check.that(!RiskGuard.protectedPackage(null), "null pkg");
-        Check.that(!RiskGuard.protectedPackage(""), "empty pkg");
+        Check.that(RiskGuard.protectedPackage("com.example.send_money"), "pkg classified transfer");
+        Check.that(RiskGuard.protectedPackage("com.bank.wire_transfer"), "pkg wire transfer");
+        String[] open = {"android", "com.android.systemui", "com.android.settings", "com.android.vending",
+            "com.sec.android.app.samsungapps", "com.google.android.packageinstaller",
+            "com.google.android.permissioncontroller", "com.android.calculator2", "com.example.payment", null, ""};
+        for (String s : open) Check.that(!RiskGuard.protectedPackage(s), "allowed pkg " + s);
 
-        Check.that(RiskGuard.longDigits("code 1234"), "4 digits");
-        Check.that(RiskGuard.longDigits("1 2-3 4"), "separated digits");
-        Check.that(!RiskGuard.longDigits("123"), "3 digits");
-        Check.that(!RiskGuard.longDigits("hello"), "no digits");
-        Check.that(!RiskGuard.longDigits(null), "null digits");
-        Check.that(RiskGuard.replyRisk("my otp is here") != null, "reply secret");
-        Check.eq(null, RiskGuard.replyRisk("see you at 5, bring 3 apples"), "reply harmless");
-        Check.eq("payment", RiskGuard.replyRisk("결제 부탁"), "reply payment");
-        Check.eq("digits", RiskGuard.replyRisk("call 12345"), "reply digits");
+        Check.eq(null, RiskGuard.replyRisk("my otp is 12345"), "reply digits/secret allowed");
+        Check.eq(null, RiskGuard.replyRisk("결제 부탁"), "reply payment allowed");
+        Check.eq(null, RiskGuard.replyRisk(null), "reply null");
+        Check.eq("transfer", RiskGuard.replyRisk("지금 송금해줘"), "reply transfer");
+        Check.eq("transfer", RiskGuard.replyRisk("please wire transfer"), "reply wire");
     }
 }

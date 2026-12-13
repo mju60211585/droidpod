@@ -1,0 +1,29 @@
+# HANDOFF: DroidPod 포크로 비모 폰 조작 (2026-12-14)
+
+## 결정 (GA)
+- 폰 조작은 직접 만들지 않고 DroidPod(MIT) 포크를 쓴다. 여러 AI(Muse, Claude, Codex, Gemini)가 MCP로 같이 쓴다.
+- 포크: github.com/mju60211585/droidpod, 브랜치 `bimo`, upstream v0.7.1(9b6b2bf)에 고정. 공식 APK는 쓰지 않고 소스로 빌드한다.
+- Tailnet Only로 고정한다(Funnel은 코드에서 도달 불가).
+- RiskGuard는 **송금만 막는다**(12-14 GA: 설정·Play 스토어·결제·삭제·설치·권한은 허용). 채팅의 보내기 버튼은 통과한다. 원래 있던 Sensitive App Guard(은행·지갑·비밀번호 앱)는 그대로 둔다.
+- 리뷰어: Codex(6.2솔, high). 브랜치당 한 번. 결과는 bimo 저장소 docs/phone-control/REVIEW.md에 커밋 범위와 함께 적는다.
+- 우리 앱 PhoneAgentService.kt는 S20+ 시험 통과 전까지 꺼 두기만 하고 지우지 않는다. 실패하면 되돌리고 DroidPod는 일부 코드만 빌려 쓴다.
+
+## 빌드
+```
+export PATH=/opt/homebrew/bin:$PATH   # go 1.27.5 (brew), JDK는 /opt/homebrew/opt/openjdk@17
+cd tsfunnel && go test ./... && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -ldflags="-s -w" -o libtsfunnel.so .
+cd ../android-app && ./test.sh && ./build.sh   # → build/droidpod.apk
+```
+Robolectric 시험은 Maven이 없어 못 돌렸다. Funnel 기본값을 전제로 한 기존 골든과 HomeScreenTest는 다시 만들어야 할 수 있다.
+
+## 에뮬레이터
+- BIMO_USAGE_API36(emulator-5554)에 설치하고 알림·접근성·알림 접근·배터리 권한을 adb로 켰다. BIMO_API36은 /data가 가득 차서 쓰지 않았다.
+- Tailscale 로그인은 GA가 해야 한다. URL은 `adb logcat -d | grep login.tailscale.com`으로 찾는다.
+- MCP 시험 클라이언트: scratchpad의 dp.mjs(Device Flow, 0600 cred). `node dp.mjs pair https://<host>.ts.net/mcp`를 돌리면 VERIFY URL과 USER_CODE가 나온다. GA가 동의 페이지에서 앱에 표시된 6자리 페어링 코드를 넣어야 한다. 그다음 `node dp.mjs list`, `node dp.mjs call phone_status '{}'`를 돌린다. 이 스크립트는 HANDOFF 옆에 tools/dp.mjs로도 복사해 두었다.
+
+## 남은 일
+1. Tailscale 로그인 → 페어링 → 도구 13개 실측. 결과는 표로 정리한다(계산기 123×456=56,088, 송금 단어 거절 확인).
+2. Codex 리뷰(포크 커밋 4204ec1..HEAD) → REVIEW.md.
+3. 허브 MCP 관문: 허브만 DroidPod에 붙는다. 읽기는 통과시키고, click·type·scroll·reply는 phone-control.hash 잠금·허락·기록(~/.bimo-hub/phone-control.log)을 거친다. bimo.phone.*(app/lib/phone/phone_agent.dart)도 관문으로 보낸다. scrcpy 실시간 화면은 유지한다.
+4. S20+ 24시간 시험(삼성 배터리 관리, 접근성 풀림 여부).
+5. 앱 합치기(DroidPod를 비모 앱에 넣을지)는 S20+ 시험이 끝난 뒤에 정한다. 이유는 대화 기록 참고.

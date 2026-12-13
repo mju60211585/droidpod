@@ -1404,7 +1404,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
 
     // ---------------------------------------------------------------- Risky Action Guard
 
-    /** Refuses input while a protected package (settings, stores, installers, system UI...) is in front. */
+    /** Refuses input while a package whose name classifies as a money transfer is in front. */
     private void guardRiskyForeground() throws BridgeException {
         String fg = foregroundPackage();
         if (RiskGuard.protectedPackage(fg)) throw BridgeException.risky("protected_package", fg);
@@ -1760,11 +1760,9 @@ public class PhoneAccessibilityService extends AccessibilityService {
                         .put("screen", screen);
             }
         }
-        if (isPasswordNode(target)) throw BridgeException.risky("password_field", "This field");
         String fieldRisk = riskOfNode(target, false);
-        if (RiskGuard.SECRET.equals(fieldRisk) || RiskGuard.PAYMENT.equals(fieldRisk)) {
-            throw BridgeException.risky(fieldRisk, "This field");
-        }
+        if (fieldRisk == null && text != null) fieldRisk = RiskGuard.classify(text);
+        if (fieldRisk != null) throw BridgeException.risky(fieldRisk, "This field");
         if (!target.isEnabled()) {
             throw BridgeException.notSent("node_disabled", "The field is disabled.").withScreen();
         }
