@@ -59,6 +59,16 @@ public class BridgeException extends Exception {
         return guarded("blocked_app", pkg + " is protected by Sensitive App Guard.").put("package", pkg);
     }
 
+    /**
+     * The refusal of the Risky Action Guard (RiskGuard). Not switchable over MCP.
+     * @param category RiskGuard category, or "protected_package" / "password_field" / "digits"
+     */
+    public static BridgeException risky(String category, String what) {
+        return guarded("risky_action", what + " looks risky (" + category + ").")
+                .put("category", category)
+                .put("hint", "A human must do this step on the phone. The agent cannot do it.");
+    }
+
     public BridgeException withScreen() {
         attachScreen = true;
         return this;

@@ -69,6 +69,13 @@ windows: system com.android.systemui [0,0,1080,91] | app com.android.settings "S
   conversation within 60 s is refused (`duplicate_suspected`) unless `allow_duplicate`; `operation_id`
   makes retries idempotent, belongs to the client that chose it and stands for one message (another
   message under the same id is refused with `operation_id_conflict`); `app_acknowledged` says whether the app updated its notification within 2 s.
+- **Risky Action Guard (bimo fork):** `phone_click`, `phone_type`, `phone_open_app`, `phone_open_url` and
+  `phone_reply_notification` answer `not_sent` / `risky_action` (with `category`: `secret`, `payment`,
+  `delete`, `transfer`, `install`, `permission`, `paid_number`, `protected_package`, `password_field` or
+  `digits`) when the target's text, description or resource id is risky, a password field is typed into,
+  Settings, a store, an installer or system UI is in front, or a reply holds a secret, a payment word or 4+
+  digits. A human must do that step on the phone. Reading, scrolling and global actions are not blocked.
+  Its `transfer` rule includes "send", so a chat app's Send button is refused too. It cannot be switched off.
 - **Protections:** `blocked_app` and `blocked_notification` (Sensitive App Guard), `protected_ui` (DroidPod's own screen) and, over
   HTTP, `503 server_paused` are refusals by design. Each `hint` says how to move on; none of them can be
   switched off through MCP.

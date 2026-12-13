@@ -322,6 +322,10 @@ final class RpcDispatcher {
 
         if ("get_notifications".equals(action) || "reply_notification".equals(action)) {
             boolean reply = "reply_notification".equals(action);
+            if (reply) {
+                String risk = RiskGuard.replyRisk(p.optString("message", ""));
+                if (risk != null) throw BridgeException.risky(risk, "This reply");
+            }
             NotificationBridgeService ns = NotificationBridgeService.instance;
             if (ns == null) {
                 String msg = "Notification access is not enabled for DroidPod on the phone.";
@@ -457,6 +461,9 @@ final class RpcDispatcher {
         if (guard && SensitiveApps.isSensitive(targetPkg)) {
             throw BridgeException.blockedApp(targetPkg);
         }
+        if (RiskGuard.protectedPackage(targetPkg) || RiskGuard.protectedPackage(appQuery.trim())) {
+            throw BridgeException.risky("protected_package", targetPkg);
+        }
         Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(targetPkg);
         if (launch == null) {
             throw BridgeException.notSent("app_not_found", "No launchable app matches \"" + appQuery + "\".");
@@ -514,6 +521,13 @@ final class RpcDispatcher {
                     && SensitiveApps.isSensitive(handler.activityInfo.packageName)) {
                 throw BridgeException.blockedApp(handler.activityInfo.packageName);
             }
+        }
+        // Risky Action Guard: the chooser ("android") stands for "no default app yet", not for a target.
+        ResolveInfo riskHandler = ctx.getPackageManager().resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY);
+        if (riskHandler != null && riskHandler.activityInfo != null
+                && !"android".equals(riskHandler.activityInfo.packageName)
+                && RiskGuard.protectedPackage(riskHandler.activityInfo.packageName)) {
+            throw BridgeException.risky("protected_package", riskHandler.activityInfo.packageName);
         }
         requireUsableScreen();
 

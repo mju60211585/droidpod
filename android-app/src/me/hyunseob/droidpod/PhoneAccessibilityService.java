@@ -1402,6 +1402,54 @@ public class PhoneAccessibilityService extends AccessibilityService {
 
     // ---------------------------------------------------------------- click
 
+    // ---------------------------------------------------------------- Risky Action Guard
+
+    /** Refuses input while a protected package (settings, stores, installers, system UI...) is in front. */
+    private void guardRiskyForeground() throws BridgeException {
+        String fg = foregroundPackage();
+        if (RiskGuard.protectedPackage(fg)) throw BridgeException.risky("protected_package", fg);
+    }
+
+    /** Label, description, resource id and hint of a node, and of its descendants' labels. */
+    private static String riskOfNode(AccessibilityNodeInfo n, boolean withDescendants) {
+        if (n == null) return null;
+        final List<String> texts = new ArrayList<>();
+        Visitor v = c -> {
+            texts.add(str(c.getText()));
+            texts.add(str(c.getContentDescription()));
+            texts.add(c.getViewIdResourceName());
+            texts.add(str(c.getHintText()));
+            return true;
+        };
+        if (withDescendants) walk(n, v);
+        else v.visit(n);
+        return RiskGuard.classify(texts.toArray(new String[0]));
+    }
+
+    private static void rejectRiskyNode(AccessibilityNodeInfo n) throws BridgeException {
+        String c = riskOfNode(n, true);
+        if (c != null) throw BridgeException.risky(c, "This control");
+    }
+
+    /** The smallest visible node whose bounds contain the point, or null. */
+    private AccessibilityNodeInfo nodeAtPoint(int x, int y) {
+        final AccessibilityNodeInfo[] best = {null};
+        final long[] bestArea = {Long.MAX_VALUE};
+        final Rect r = new Rect();
+        walk(getActiveRoot(), n -> {
+            n.getBoundsInScreen(r);
+            if (r.contains(x, y)) {
+                long area = (long) r.width() * r.height();
+                if (area <= bestArea[0]) {
+                    bestArea[0] = area;
+                    best[0] = n;
+                }
+            }
+            return true;
+        });
+        return best[0];
+    }
+
     public JSONObject click(JSONObject p) throws Exception {
         boolean longClick = p.optBoolean("long_click", false);
         Integer nodeId = optInt(p, "node_id");
@@ -1414,6 +1462,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
             throw BridgeException.notSent("invalid_args", "Provide node_id, text, res_id, or x and y.");
         }
         guardInput(false);
+        guardRiskyForeground();
 
         Snapshot before = snapshot();
         JSONObject out = new JSONObject();
@@ -1434,6 +1483,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
                 throw BridgeException.notSent("out_of_bounds",
                         "(" + tx + "," + ty + ") is outside the " + size[0] + "x" + size[1] + " screen.");
             }
+            // The foreground package is not protected (checked above); the
+            // control under the point must not be risky either. With no node
+            // to read, a plain package gets the benefit of the doubt.
+            rejectRiskyNode(nodeAtPoint(tx, ty));
             aimCursor(tx, ty);
             rejectIfCovered(tx, ty, -1, true);
             cursorPress(tx, ty, longClick ? LONG_PRESS_MS : TAP_MS);
@@ -1450,6 +1503,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo target = nodeId != null
                 ? resolveNode(nodeId)
                 : resolveSelector(text, resId, longClick, p);
+        rejectRiskyNode(target);
+        rejectRiskyNode(actionableAncestor(target, longClick));
         if (!target.isEnabled()) {
             throw BridgeException.notSent("node_disabled", "The target is disabled.").withScreen();
         }
@@ -1678,6 +1733,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
             throw BridgeException.notSent("invalid_args", "text is required unless submit is true.");
         }
         guardInput(false);
+        guardRiskyForeground();
 
         AccessibilityNodeInfo target;
         if (nodeId != null) {
@@ -1703,6 +1759,11 @@ public class PhoneAccessibilityService extends AccessibilityService {
                         .put("candidates", candidates)
                         .put("screen", screen);
             }
+        }
+        if (isPasswordNode(target)) throw BridgeException.risky("password_field", "This field");
+        String fieldRisk = riskOfNode(target, false);
+        if (RiskGuard.SECRET.equals(fieldRisk) || RiskGuard.PAYMENT.equals(fieldRisk)) {
+            throw BridgeException.risky(fieldRisk, "This field");
         }
         if (!target.isEnabled()) {
             throw BridgeException.notSent("node_disabled", "The field is disabled.").withScreen();
