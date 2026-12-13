@@ -113,8 +113,8 @@ final class Prefs {
     }
 
     public static String networkMode(Context ctx) {
-        String mode = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_NETWORK_MODE, MODE_FUNNEL);
-        return MODE_TAILNET.equals(mode) ? MODE_TAILNET : MODE_FUNNEL;
+        // bimo fork: Tailnet Only is fixed; whatever is stored, Public Funnel is never used.
+        return MODE_TAILNET;
     }
 
     public static boolean isPaused(Context ctx) {

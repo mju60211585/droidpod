@@ -640,7 +640,9 @@ public class MainActivity extends Activity {
         modeRow.setBackground(mbg);
 
         modeFunnelSeg = modeSegment("Public Funnel");
-        modeFunnelSeg.setOnClickListener(v -> switchMode(Prefs.MODE_FUNNEL));
+        modeFunnelSeg.setEnabled(false);
+        modeFunnelSeg.setAlpha(0.35f);
+        modeFunnelSeg.setOnClickListener(v -> Toast.makeText(this, "Public Funnel is disabled in this fork. Tailnet Only is fixed.", Toast.LENGTH_SHORT).show());
         modeTailnetSeg = modeSegment("Tailnet Only");
         modeTailnetSeg.setOnClickListener(v -> switchMode(Prefs.MODE_TAILNET));
         modeRow.addView(modeFunnelSeg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -649,8 +651,8 @@ public class MainActivity extends Activity {
         modeRow.addView(modeTailnetSeg, mlp);
         netCard.addView(modeRow, topMargin(12));
 
-        TextView modeHint = text("Public Funnel: for Claude, ChatGPT, Meta Muse · "
-                + "Tailnet Only: private to your Tailscale devices", 12, TEXT_DIM, false);
+        TextView modeHint = text("Tailnet Only is fixed in this fork (Public Funnel is disabled): "
+                + "private to your Tailscale devices", 12, TEXT_DIM, false);
         modeHint.setLineSpacing(dp(2), 1f);
         netCard.addView(modeHint, topMargin(8));
 
@@ -923,7 +925,7 @@ public class MainActivity extends Activity {
         }
 
         // ---- Settings views
-        styleModeSegment(modeFunnelSeg, !ui.tailnetOnly);
+        styleModeSegment(modeFunnelSeg, false);
         styleModeSegment(modeTailnetSeg, ui.tailnetOnly);
 
         setText(webhookBadge, ui.webhookBadge);

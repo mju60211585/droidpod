@@ -371,7 +371,7 @@ final class MainUi {
             }
             ui.agentHint = clients > 0
                     ? "Paste the first prompt into a paired agent to check the connection and get ideas."
-                    : tailnetOnly ? "Use a client on your tailnet. Cloud agents need Public Funnel in Settings."
+                    : tailnetOnly ? "Use a client on your tailnet. Public Funnel is disabled in this fork."
                     : "Paste the setup prompt into Muse, Grok Bot or another agent. If needed, add the MCP URL in connector settings.";
         }
 

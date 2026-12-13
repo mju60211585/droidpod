@@ -104,7 +104,8 @@ public class BridgeService extends Service {
      */
     public static void setNetworkMode(Context ctx, String mode) {
         Context app = ctx.getApplicationContext();
-        String want = Prefs.MODE_TAILNET.equals(mode) ? Prefs.MODE_TAILNET : Prefs.MODE_FUNNEL;
+        // bimo fork: always Tailnet Only, whatever is asked for.
+        String want = Prefs.MODE_TAILNET;
         if (want.equals(Prefs.networkMode(app))) return;
         app.getSharedPreferences(Prefs.PREFS, MODE_PRIVATE).edit().putString(Prefs.KEY_NETWORK_MODE, want).commit();
         Log.i(TAG, "network_mode=" + want);

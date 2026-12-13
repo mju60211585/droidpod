@@ -51,14 +51,14 @@ const (
 	modeTailnet = "tailnet" // devices of the user's tailnet only
 )
 
-// parseMode reads TS_MODE. An empty value means Funnel, the default; anything
+// parseMode reads TS_MODE. In this fork the result is always tailnet; anything
 // unknown is an error rather than a guess, since guessing wrong could publish
 // a server its owner meant to keep private.
 func parseMode(raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", modeFunnel:
-		return modeFunnel, nil
-	case modeTailnet:
+	case "", modeFunnel, modeTailnet:
+		// bimo fork: Public Funnel is never started. "funnel" and empty are
+		// forced to tailnet.
 		return modeTailnet, nil
 	}
 	return "", fmt.Errorf("TS_MODE must be %q or %q, got %q", modeFunnel, modeTailnet, raw)
@@ -403,11 +403,11 @@ func main() {
 	})
 
 	var ln net.Listener
-	if mode == modeTailnet {
-		ln = listenTailnet(srv, lc)
-	} else {
-		ln = listenFunnel(srv, lc)
+	// bimo fork: Funnel is unreachable; parseMode only returns modeTailnet.
+	if mode != modeTailnet {
+		log.Fatalf("MODE_ERROR=funnel is disabled in this fork")
 	}
+	ln = listenTailnet(srv, lc)
 	defer ln.Close()
 
 	serveErr := make(chan error, 2)
