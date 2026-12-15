@@ -39,3 +39,7 @@ Robolectric 시험은 Maven이 없어 못 돌렸다. Funnel 기본값을 전제�
 - 리뷰 지적 수정 끝(b17c58e, 8045c70, cf0428d). test.sh 0 실패, 에뮬레이터 설치 확인. 재리뷰 없음.
 - 허브 MCP 관문: bimo 저장소 `feat/phone-mcp-gateway`(안 합침). docs/phone-gateway/HANDOFF.md 참고. GA가 리뷰어를 정해야 리뷰·합침.
 - 남은 일: 허브 페어링(hub/scripts/droidpod-pair.ts, GA 승인 필요) 후 도구 실측, Muse의 bimo.phone.* 경유, Gemini 연결, S20+ 24시간 시험.
+
+## 2026-12-15 노트8 실기기 (이어받기)
+- DroidPod·허브 페어링 끝, 도구 시험·송금 차단 확인. 결과: bimo 브랜치 docs/note8-droidpod의 docs/testing/REAL_DEVICE_LOG.md.
+- 남은 일: (GA) 맥에서 `cd bimo-wt/hub-run/hub && node --disable-warning=ExperimentalWarning scripts/phone-control-code.ts`로 코드 만들고 HUB_PHONE_CONTROL=1로 허브 재시작 → 관문 허락 카드로 실제 호출 시험. bimo.phone.*(Muse)를 DroidPod로 옮기기(리뷰어 GA 결정). ISOLATION 안 A 결정. 안드로이드 9는 화면 캡처 안 됨.
