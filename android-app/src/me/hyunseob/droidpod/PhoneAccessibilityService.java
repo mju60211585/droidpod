@@ -12,6 +12,8 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
 import android.accessibilityservice.InputMethod;
 import android.app.KeyguardManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -1793,6 +1795,42 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
     }
 
+    /**
+     * Last resort, and the only one before Android 13 (no accessibility input method there): select the
+     * field's text, put ours on the clipboard, paste, then put the old clip back. Never for password fields.
+     */
+    private boolean pasteViaClipboard(AccessibilityNodeInfo target, String text, boolean append) {
+        if (isPasswordNode(target) || !hasAction(target, AccessibilityNodeInfo.ACTION_PASTE)) return false;
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null) return false;
+        ClipData old = null;
+        try {
+            old = cm.getPrimaryClip();
+        } catch (Throwable ignored) {
+        }
+        try {
+            target.refresh();
+            int len = realText(target).length();
+            Bundle sel = new Bundle();
+            int from = append ? len : 0;
+            sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, from);
+            sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, len);
+            if (!target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel) && !append && len > 0) {
+                return false; // could not select the old text: pasting would add to it, not replace it
+            }
+            cm.setPrimaryClip(ClipData.newPlainText("", text));
+            return target.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try {
+                if (old != null) cm.setPrimaryClip(old);
+                else if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private AccessibilityNodeInfo focusedInput() {
         AccessibilityNodeInfo f = null;
         try {
@@ -1902,10 +1940,15 @@ public class PhoneAccessibilityService extends AccessibilityService {
                 at = now();
                 ok = commitViaIme(target, text, append);
                 method = "ime_commit";
+                if (!ok) {
+                    at = now();
+                    ok = pasteViaClipboard(target, text, append);
+                    method = "paste";
+                }
             }
             if (!ok) {
                 throw BridgeException.notSent("set_text_failed",
-                        "The field accepted neither ACTION_SET_TEXT nor an input-connection commit.")
+                        "The field accepted none of ACTION_SET_TEXT, an input-connection commit or a paste.")
                         .withScreen();
             }
             out.put("method", method);
